@@ -82,7 +82,7 @@ function pintarCarta(valor, animar = true) {
 function pintarMesa() {
   const p = estado.partida;
   const jugando = Boolean(p);
-  ui.accionesJuego.hidden = !jugando;
+  ui.accionesJuego.hidden = !jugando || !estado.jugador;
   ui.accionesInicio.hidden = jugando;
   ui.racha.textContent = p ? p.racha : 0;
   ui.botin.textContent = `${puntosPorRacha(p?.racha ?? 0)} pts`;
@@ -157,6 +157,10 @@ async function refrescarGlobal() {
 }
 
 async function accion(metodo, texto, ...extra) {
+  if (!estado.jugador) {
+    mensaje("Primero conecta tu wallet.", "fallo");
+    return undefined;
+  }
   bloquear(true);
   mensaje(`${texto} — firma en Freighter…`);
   try {
@@ -266,6 +270,7 @@ const link = $("link-contrato");
 link.href = `${EXPLORER}/contract/${CONTRACT_ID}`;
 link.textContent = corta(CONTRACT_ID);
 
+pintarMesa();
 refrescarGlobal();
 reconectar()
   .then((d) => d && alConectar(d))
