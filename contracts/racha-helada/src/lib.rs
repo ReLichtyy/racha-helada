@@ -18,7 +18,8 @@
 //!   porque sin la instancia el contrato no funciona.
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, panic_with_error, Address, Env,
+    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short,
+    Address, Env,
 };
 
 // ~5 s por ledger en testnet.
@@ -92,6 +93,27 @@ pub struct Totales {
     pub jugadas: u32,
 }
 
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Resultado {
+    /// Acertaste: la racha sube.
+    Acierto = 0,
+    /// Misma carta: no ganas ni pierdes, pero la partida se recongela.
+    Empate = 1,
+    /// Fallaste: la racha se rompe y la partida se borra.
+    Fallo = 2,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Jugada {
+    pub anterior: u32,
+    pub nueva: u32,
+    pub resultado: Resultado,
+    pub racha: u32,
+}
+
 #[contract]
 pub struct RachaHelada;
 
@@ -129,6 +151,12 @@ fn guardar_partida(env: &Env, jugador: &Address, partida: &Partida) {
     env.storage()
         .temporary()
         .extend_ttl(&key, PARTIDA_TTL, PARTIDA_TTL);
+}
+
+fn borrar_partida(env: &Env, jugador: &Address) {
+    env.storage()
+        .temporary()
+        .remove(&DataKey::Partida(jugador.clone()));
 }
 
 fn sumar_totales(env: &Env, partidas: u32, jugadas: u32) {
@@ -170,6 +198,59 @@ impl RachaHelada {
         sumar_totales(&env, 1, 0);
         extender_instancia(&env);
         partida
+    }
+
+    /// Apuesta si la siguiente carta será más alta (`true`) o más baja (`false`).
+    ///
+    /// Todas las ramas escriben las mismas claves (partida, stats, instancia):
+    /// así la huella (footprint) de la simulación sirve sea cual sea la carta
+    /// que salga al ejecutar de verdad.
+    pub fn adivinar(env: Env, jugador: Address, mas_alta: bool) -> Jugada {
+        jugador.require_auth();
+        let mut partida = match leer_partida(&env, &jugador) {
+            Some(p) => p,
+            None => panic_with_error!(&env, Error::SinPartida),
+        };
+
+        let anterior = partida.carta;
+        let nueva = repartir(&env);
+        let resultado = if nueva == anterior {
+            Resultado::Empate
+        } else if (nueva > anterior) == mas_alta {
+            Resultado::Acierto
+        } else {
+            Resultado::Fallo
+        };
+
+        let mut stats = leer_stats(&env, &jugador);
+        stats.jugadas = stats.jugadas.saturating_add(1);
+
+        if resultado == Resultado::Fallo {
+            partida.racha = 0;
+            stats.perdidas = stats.perdidas.saturating_add(1);
+            borrar_partida(&env, &jugador);
+        } else {
+            if resultado == Resultado::Acierto {
+                partida.racha = partida.racha.saturating_add(1);
+            }
+            partida.carta = nueva;
+            guardar_partida(&env, &jugador, &partida);
+        }
+        guardar_stats(&env, &jugador, &stats);
+        sumar_totales(&env, 0, 1);
+        extender_instancia(&env);
+
+        env.events().publish(
+            (symbol_short!("jugada"), jugador),
+            (resultado, partida.racha),
+        );
+
+        Jugada {
+            anterior,
+            nueva,
+            resultado,
+            racha: partida.racha,
+        }
     }
 
     /// Partida en curso (None si no hay o ya se derritió).
