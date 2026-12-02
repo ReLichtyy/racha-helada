@@ -18,8 +18,8 @@
 //!   porque sin la instancia el contrato no funciona.
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short,
-    Address, Env,
+    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, Address,
+    Env,
 };
 
 // ~5 s por ledger en testnet.
@@ -114,8 +114,21 @@ pub struct Jugada {
     pub racha: u32,
 }
 
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Record {
+    pub jugador: Address,
+    pub racha: u32,
+}
+
 #[contract]
 pub struct RachaHelada;
+
+/// Puntos por plantarse con una racha `n`: 1 + 2 + ... + n.
+/// Premia arriesgar: plantarse en 5 da 15, en 10 da 55.
+pub fn puntos_por_racha(n: u32) -> u32 {
+    n.saturating_mul(n.saturating_add(1)) / 2
+}
 
 fn extender_instancia(env: &Env) {
     env.storage()
@@ -251,6 +264,68 @@ impl RachaHelada {
             resultado,
             racha: partida.racha,
         }
+    }
+
+    /// Te plantas: la racha se convierte en puntos permanentes
+    /// (1 + 2 + ... + n) y puede entrar al récord global.
+    pub fn plantarse(env: Env, jugador: Address) -> u32 {
+        jugador.require_auth();
+        let partida = match leer_partida(&env, &jugador) {
+            Some(p) => p,
+            None => panic_with_error!(&env, Error::SinPartida),
+        };
+        if partida.racha == 0 {
+            panic_with_error!(&env, Error::RachaVacia);
+        }
+
+        let ganados = puntos_por_racha(partida.racha);
+        let mut stats = leer_stats(&env, &jugador);
+        stats.puntos = stats.puntos.saturating_add(ganados);
+        stats.plantadas = stats.plantadas.saturating_add(1);
+        if partida.racha > stats.mejor_racha {
+            stats.mejor_racha = partida.racha;
+        }
+        guardar_stats(&env, &jugador, &stats);
+        borrar_partida(&env, &jugador);
+
+        let supera = match Self::record(env.clone()) {
+            Some(r) => partida.racha > r.racha,
+            None => true,
+        };
+        if supera {
+            env.storage().instance().set(
+                &DataKey::Record,
+                &Record {
+                    jugador: jugador.clone(),
+                    racha: partida.racha,
+                },
+            );
+        }
+        extender_instancia(&env);
+
+        env.events().publish(
+            (symbol_short!("plantado"), jugador),
+            (partida.racha, ganados),
+        );
+        ganados
+    }
+
+    /// Mejor racha plantada de todos los tiempos.
+    pub fn record(env: Env) -> Option<Record> {
+        env.storage().instance().get(&DataKey::Record)
+    }
+
+    /// Contadores globales del contrato.
+    pub fn totales(env: Env) -> Totales {
+        env.storage()
+            .instance()
+            .get(&DataKey::Totales)
+            .unwrap_or_default()
+    }
+
+    /// Ledgers que vive una partida sin jugar (para el reloj del frontend).
+    pub fn ttl_partida(_env: Env) -> u32 {
+        PARTIDA_TTL
     }
 
     /// Partida en curso (None si no hay o ya se derritió).
