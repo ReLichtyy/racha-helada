@@ -1,14 +1,184 @@
 #![no_std]
-//! Racha Helada: alto o bajo con cartas, la racha vive en almacenamiento temporal.
+//! # Racha Helada
+//!
+//! Alto o bajo con cartas (1 = A ... 13 = K). Abres una partida, el contrato te
+//! reparte una carta y tú apuestas si la siguiente será más alta o más baja.
+//! Cada acierto suma 1 a tu racha. Si fallas, la racha se rompe. Si te plantas,
+//! la racha se convierte en puntos permanentes (n * (n + 1) / 2).
+//!
+//! ## TTL, el corazón del juego
+//!
+//! * **Temporal** – `Partida(jugador)`: la racha en curso. Solo dura
+//!   `PARTIDA_TTL` ledgers (~10 min) desde tu última jugada. Si te vas, la red
+//!   la borra sola: tu racha "se derrite" y no cuesta nada mantenerla.
+//! * **Persistente** – `Stats(jugador)`: tus puntos, mejor racha y partidas.
+//!   Se extiende a ~30 días cada vez que juegas, para que los jugadores
+//!   activos nunca pierdan su historial.
+//! * **Instancia** – récord global y contadores. Se extiende en cada llamada
+//!   porque sin la instancia el contrato no funciona.
 
-use soroban_sdk::{contract, contractimpl, Env};
+use soroban_sdk::{
+    contract, contracterror, contractimpl, contracttype, panic_with_error, Address, Env,
+};
+
+// ~5 s por ledger en testnet.
+const LEDGERS_POR_DIA: u32 = 17_280;
+
+/// Vida de la partida en curso desde la última jugada (~10 minutos).
+pub const PARTIDA_TTL: u32 = 120;
+
+/// Estadísticas: si quedan menos de 14 días, se renuevan a 30 días.
+pub const STATS_UMBRAL: u32 = 14 * LEDGERS_POR_DIA;
+pub const STATS_TTL: u32 = 30 * LEDGERS_POR_DIA;
+
+/// Instancia del contrato: misma política que las estadísticas.
+pub const INSTANCIA_UMBRAL: u32 = 14 * LEDGERS_POR_DIA;
+pub const INSTANCIA_TTL: u32 = 30 * LEDGERS_POR_DIA;
+
+pub const CARTA_MIN: u32 = 1;
+pub const CARTA_MAX: u32 = 13;
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    /// Ya tienes una partida viva: juega o plántate antes de abrir otra.
+    PartidaEnCurso = 1,
+    /// No hay partida (nunca abriste una o ya se derritió).
+    SinPartida = 2,
+    /// No puedes plantarte con racha 0.
+    RachaVacia = 3,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DataKey {
+    /// Temporal: la partida en curso de un jugador.
+    Partida(Address),
+    /// Persistente: estadísticas del jugador.
+    Stats(Address),
+    /// Instancia: récord global.
+    Record,
+    /// Instancia: contadores globales.
+    Totales,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Partida {
+    /// Carta visible sobre la mesa.
+    pub carta: u32,
+    /// Aciertos seguidos.
+    pub racha: u32,
+    /// Ledger en que se abrió.
+    pub inicio: u32,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Stats {
+    pub puntos: u32,
+    pub mejor_racha: u32,
+    pub partidas: u32,
+    pub plantadas: u32,
+    pub perdidas: u32,
+    pub jugadas: u32,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Totales {
+    pub partidas: u32,
+    pub jugadas: u32,
+}
 
 #[contract]
 pub struct RachaHelada;
 
+fn extender_instancia(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(INSTANCIA_UMBRAL, INSTANCIA_TTL);
+}
+
+fn leer_stats(env: &Env, jugador: &Address) -> Stats {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Stats(jugador.clone()))
+        .unwrap_or_default()
+}
+
+fn guardar_stats(env: &Env, jugador: &Address, stats: &Stats) {
+    let key = DataKey::Stats(jugador.clone());
+    env.storage().persistent().set(&key, stats);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, STATS_UMBRAL, STATS_TTL);
+}
+
+fn leer_partida(env: &Env, jugador: &Address) -> Option<Partida> {
+    env.storage()
+        .temporary()
+        .get(&DataKey::Partida(jugador.clone()))
+}
+
+fn guardar_partida(env: &Env, jugador: &Address, partida: &Partida) {
+    let key = DataKey::Partida(jugador.clone());
+    env.storage().temporary().set(&key, partida);
+    // Umbral = vida completa: cada jugada "recongela" la partida a ~10 min.
+    env.storage()
+        .temporary()
+        .extend_ttl(&key, PARTIDA_TTL, PARTIDA_TTL);
+}
+
+fn sumar_totales(env: &Env, partidas: u32, jugadas: u32) {
+    let mut t: Totales = env
+        .storage()
+        .instance()
+        .get(&DataKey::Totales)
+        .unwrap_or_default();
+    t.partidas = t.partidas.saturating_add(partidas);
+    t.jugadas = t.jugadas.saturating_add(jugadas);
+    env.storage().instance().set(&DataKey::Totales, &t);
+}
+
+fn repartir(env: &Env) -> u32 {
+    env.prng()
+        .gen_range::<u64>(CARTA_MIN as u64..=CARTA_MAX as u64) as u32
+}
+
 #[contractimpl]
 impl RachaHelada {
-    pub fn version(_env: Env) -> u32 {
-        1
+    /// Abre una partida nueva y reparte la primera carta.
+    pub fn empezar(env: Env, jugador: Address) -> Partida {
+        jugador.require_auth();
+        if leer_partida(&env, &jugador).is_some() {
+            panic_with_error!(&env, Error::PartidaEnCurso);
+        }
+
+        let partida = Partida {
+            carta: repartir(&env),
+            racha: 0,
+            inicio: env.ledger().sequence(),
+        };
+        guardar_partida(&env, &jugador, &partida);
+
+        let mut stats = leer_stats(&env, &jugador);
+        stats.partidas = stats.partidas.saturating_add(1);
+        guardar_stats(&env, &jugador, &stats);
+
+        sumar_totales(&env, 1, 0);
+        extender_instancia(&env);
+        partida
+    }
+
+    /// Partida en curso (None si no hay o ya se derritió).
+    pub fn partida(env: Env, jugador: Address) -> Option<Partida> {
+        leer_partida(&env, &jugador)
+    }
+
+    /// Estadísticas permanentes del jugador.
+    pub fn stats(env: Env, jugador: Address) -> Stats {
+        leer_stats(&env, &jugador)
     }
 }
