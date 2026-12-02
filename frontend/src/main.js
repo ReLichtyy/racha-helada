@@ -2,6 +2,7 @@ import "./style.css";
 import { CONTRACT_ID, EXPLORER } from "./config.js";
 import { args, invocar, leer, mensajeError } from "./stellar.js";
 import { conectar, firmador, reconectar } from "./wallet.js";
+import { crearHielo } from "./hielo.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -27,6 +28,24 @@ const estado = {
   partida: null, // { carta, racha, inicio } o null
   ocupado: false,
 };
+
+const hielo = crearHielo({
+  caja: $("hielo"),
+  texto: $("hielo-texto"),
+  relleno: $("hielo-relleno"),
+  alDerretirse: () => {
+    const racha = estado.partida?.racha ?? 0;
+    estado.partida = null;
+    ui.carta.classList.add("derretida");
+    pintarMesa();
+    mensaje(
+      racha > 0
+        ? `Tu racha de ${racha} se derritió. La red borró la partida por inactividad.`
+        : "Tu partida se derritió por inactividad.",
+      "fallo",
+    );
+  },
+});
 
 const RESULTADO = { 0: "acierto", 1: "empate", 2: "fallo" };
 const PALOS = ["♠", "♥", "♦", "♣"];
@@ -108,8 +127,13 @@ async function refrescarJugador() {
   pintarStats(stats);
   pintarCarta(partida?.carta ?? null, false);
   pintarMesa();
-  if (partida) mensaje("Tienes una partida viva. ¿Más alta o más baja?");
-  else mensaje("Empieza una partida cuando quieras.");
+  if (partida) {
+    hielo.iniciar(estado.jugador);
+    mensaje("Tienes una partida viva. ¿Más alta o más baja?");
+  } else {
+    hielo.parar();
+    mensaje("Empieza una partida cuando quieras.");
+  }
 }
 
 function pintarStats(s) {
@@ -163,6 +187,7 @@ async function empezar() {
   ui.historial.replaceChildren();
   pintarCarta(partida.carta);
   pintarMesa();
+  hielo.iniciar(estado.jugador);
   mensaje("¿La siguiente será más alta o más baja?");
   refrescarGlobal();
 }
@@ -174,10 +199,12 @@ async function adivinar(masAlta) {
   const tipo = RESULTADO[j.resultado];
   if (tipo === "fallo") {
     estado.partida = null;
+    hielo.parar();
     pintarCarta(j.nueva);
     mensaje(`Salió ${nombreCarta(j.nueva)}. ¡Se rompió la racha! Inténtalo de nuevo.`, "fallo");
   } else {
     estado.partida = { ...estado.partida, carta: j.nueva, racha: j.racha };
+    hielo.iniciar(estado.jugador); // cada jugada recongela la partida
     pintarCarta(j.nueva);
     mensaje(
       tipo === "acierto"
@@ -196,6 +223,7 @@ async function plantarse() {
   const ganados = await accion("plantarse", "Plantándote");
   if (ganados === undefined) return;
   estado.partida = null;
+  hielo.parar();
   pintarCarta(null, false);
   pintarMesa();
   mensaje(`Te plantaste con racha ${racha}: +${ganados} puntos guardados para siempre (bueno, ~30 días renovables).`, "acierto");
