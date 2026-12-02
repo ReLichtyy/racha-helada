@@ -10,7 +10,6 @@ import {
   nativeToScVal,
   rpc,
   scValToNative,
-  xdr,
 } from "@stellar/stellar-sdk";
 import { CONTRACT_ID, NETWORK_PASSPHRASE, RPC_URL } from "./config.js";
 
@@ -60,11 +59,13 @@ export async function leer(metodo, ...args) {
  */
 function conMargen(sim) {
   const datos = sim.transactionData;
-  const r = datos.build().resources();
+  const r = datos.build().resources;
+  // Según la versión del XDR, los campos son propiedades o accesores.
+  const v = (campo) => Number(typeof r[campo] === "function" ? r[campo]() : r[campo]);
   datos.setResources(
-    Math.ceil(r.instructions() * 1.5) + 500_000,
-    r.diskReadBytes() + 1_000,
-    r.writeBytes() + 1_000,
+    Math.ceil(v("instructions") * 1.5) + 500_000,
+    v("diskReadBytes") + 1_000,
+    v("writeBytes") + 1_000,
   );
   datos.setResourceFee(BigInt(sim.minResourceFee) * 2n + 200_000n);
   return sim;
@@ -106,17 +107,14 @@ export const args = {
  * ledger se derrite (liveUntilLedgerSeq) y el ledger actual.
  */
 export async function hieloDePartida(jugador) {
-  const clave = xdr.LedgerKey.contractData(
-    new xdr.LedgerKeyContractData({
-      contract: new Address(CONTRACT_ID).toScAddress(),
-      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Partida"), addr(jugador)]),
-      durability: xdr.ContractDataDurability.temporary(),
-    }),
-  );
-  const res = await server.getLedgerEntries(clave);
-  const entrada = res.entries?.[0];
-  return {
-    ledgerActual: res.latestLedger,
-    vivaHasta: entrada?.liveUntilLedgerSeq ?? null,
-  };
+  // DataKey::Partida(Address) se codifica como Vec[Symbol("Partida"), Address].
+  const clave = nativeToScVal(["Partida", jugador], { type: ["symbol", "address"] });
+  const { sequence: ledgerActual } = await server.getLatestLedger();
+  try {
+    const entrada = await server.getContractData(CONTRACT_ID, clave, rpc.Durability.Temporary);
+    return { ledgerActual, vivaHasta: entrada.liveUntilLedgerSeq ?? null };
+  } catch {
+    // No existe: nunca se abrió, se perdió o ya se derritió.
+    return { ledgerActual, vivaHasta: null };
+  }
 }
