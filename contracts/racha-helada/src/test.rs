@@ -9,9 +9,10 @@ fn setup() -> (Env, RachaHeladaClient<'static>, Address, Address) {
     env.mock_all_auths();
     env.ledger().with_mut(|l| {
         l.sequence_number = 1_000;
-        l.min_temp_entry_ttl = 16;
-        l.min_persistent_entry_ttl = 4_096;
-        l.max_entry_ttl = 6_312_000;
+        // Mismos valores que Testnet (stellar network settings).
+        l.min_temp_entry_ttl = 720;
+        l.min_persistent_entry_ttl = 120_960;
+        l.max_entry_ttl = 3_110_400;
     });
     let id = env.register(RachaHelada, ());
     let client = RachaHeladaClient::new(&env, &id);

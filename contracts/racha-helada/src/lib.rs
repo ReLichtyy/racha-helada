@@ -9,7 +9,7 @@
 //! ## TTL, el corazón del juego
 //!
 //! * **Temporal** – `Partida(jugador)`: la racha en curso. Solo dura
-//!   `PARTIDA_TTL` ledgers (~10 min) desde tu última jugada. Si te vas, la red
+//!   `PARTIDA_TTL` ledgers (~1 hora) desde tu última jugada. Si te vas, la red
 //!   la borra sola: tu racha "se derrite" y no cuesta nada mantenerla.
 //! * **Persistente** – `Stats(jugador)`: tus puntos, mejor racha y partidas.
 //!   Se extiende a ~30 días cada vez que juegas, para que los jugadores
@@ -25,8 +25,10 @@ use soroban_sdk::{
 // ~5 s por ledger en testnet.
 const LEDGERS_POR_DIA: u32 = 17_280;
 
-/// Vida de la partida en curso desde la última jugada (~10 minutos).
-pub const PARTIDA_TTL: u32 = 120;
+/// Vida de la partida en curso desde la última jugada: 720 ledgers (~1 hora).
+/// Es el mínimo que Testnet permite para entradas temporales
+/// (`min_temporary_ttl`), así que es el "hielo" más fino posible.
+pub const PARTIDA_TTL: u32 = 720;
 
 /// Estadísticas: si quedan menos de 14 días, se renuevan a 30 días.
 pub const STATS_UMBRAL: u32 = 14 * LEDGERS_POR_DIA;
@@ -160,7 +162,7 @@ fn leer_partida(env: &Env, jugador: &Address) -> Option<Partida> {
 fn guardar_partida(env: &Env, jugador: &Address, partida: &Partida) {
     let key = DataKey::Partida(jugador.clone());
     env.storage().temporary().set(&key, partida);
-    // Umbral = vida completa: cada jugada "recongela" la partida a ~10 min.
+    // Umbral = vida completa: cada jugada "recongela" la partida a ~1 hora.
     env.storage()
         .temporary()
         .extend_ttl(&key, PARTIDA_TTL, PARTIDA_TTL);
