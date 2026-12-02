@@ -338,3 +338,6 @@ impl RachaHelada {
         leer_stats(&env, &jugador)
     }
 }
+
+#[cfg(test)]
+mod test;
