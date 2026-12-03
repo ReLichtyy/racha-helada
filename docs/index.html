@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Racha Helada</title>
+    <meta name="description" content="Alto o bajo on-chain en Stellar: tu racha vive en hielo y se derrite si dejas de jugar." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❄</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <script type="module" crossorigin src="./assets/index-1Qda2njo.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D6XlLk2P.css">
+  </head>
+  <body>
+    <header class="barra">
+      <div class="marca">
+        <span class="copo" aria-hidden="true">❄</span>
+        <div>
+          <h1>Racha Helada</h1>
+          <p>Alto o bajo on-chain · Stellar Testnet</p>
+        </div>
+      </div>
+      <div class="wallet">
+        <span id="direccion" class="direccion" hidden></span>
+        <button id="btn-conectar" class="btn btn-claro">Conectar Freighter</button>
+      </div>
+    </header>
+
+    <main class="tablero">
+      <section class="mesa" aria-labelledby="titulo-mesa">
+        <h2 id="titulo-mesa" class="sr-only">Mesa de juego</h2>
+
+        <div class="marcador">
+          <div>
+            <span class="etiqueta">Racha</span>
+            <strong id="racha" class="num">0</strong>
+          </div>
+          <div>
+            <span class="etiqueta">Si te plantas</span>
+            <strong id="botin" class="num">0 pts</strong>
+          </div>
+        </div>
+
+        <div class="zona-carta">
+          <div id="carta" class="carta carta-vacia" aria-live="polite">
+            <span class="esquina sup"></span>
+            <span class="centro">?</span>
+            <span class="esquina inf"></span>
+          </div>
+        </div>
+
+        <div class="hielo" id="hielo" hidden>
+          <div class="hielo-cabecera">
+            <span class="etiqueta">Hielo de tu partida</span>
+            <span id="hielo-texto" class="num">—</span>
+          </div>
+          <div class="hielo-barra"><div id="hielo-relleno" class="hielo-relleno"></div></div>
+        </div>
+
+        <p id="mensaje" class="mensaje" role="status">Conecta tu wallet para empezar.</p>
+
+        <div class="acciones" id="acciones-juego" hidden>
+          <button id="btn-alta" class="btn btn-apuesta">
+            <span class="flecha">▲</span> Más alta <small id="prob-alta"></small>
+          </button>
+          <button id="btn-baja" class="btn btn-apuesta">
+            <span class="flecha">▼</span> Más baja <small id="prob-baja"></small>
+          </button>
+          <button id="btn-plantarse" class="btn btn-plantar">Plantarme</button>
+        </div>
+        <div class="acciones" id="acciones-inicio">
+          <button id="btn-empezar" class="btn btn-primario" disabled>Empezar partida</button>
+        </div>
+
+        <ol id="historial" class="historial" aria-label="Jugadas de esta partida"></ol>
+      </section>
+
+      <aside class="lateral">
+        <section class="panel">
+          <h2>Cómo se juega</h2>
+          <ol class="reglas">
+            <li>El contrato te reparte una carta (A = 1 … K = 13).</li>
+            <li>Apuesta si la siguiente será <b>más alta</b> o <b>más baja</b>. Si sale igual, empate: nada cambia.</li>
+            <li>Cada acierto suma 1 a tu racha. Un fallo la rompe.</li>
+            <li><b>Plántate</b> cuando quieras: ganas 1+2+…+n puntos. Más racha, mucho más premio.</li>
+            <li>Tu partida vive en <b>hielo</b>: si pasa ~1 hora sin jugar, la red la borra y la racha se derrite.</li>
+          </ol>
+        </section>
+
+        <section class="panel">
+          <h2>Tus números</h2>
+          <dl class="stats" id="stats">
+            <div><dt>Puntos</dt><dd id="s-puntos">—</dd></div>
+            <div><dt>Mejor racha</dt><dd id="s-mejor">—</dd></div>
+            <div><dt>Partidas</dt><dd id="s-partidas">—</dd></div>
+            <div><dt>Plantadas</dt><dd id="s-plantadas">—</dd></div>
+          </dl>
+        </section>
+
+        <section class="panel panel-record">
+          <h2>Récord global</h2>
+          <p id="record" class="record">Cargando…</p>
+          <p id="totales" class="sutil"></p>
+        </section>
+
+        <p class="sutil pie">
+          Contrato <a id="link-contrato" target="_blank" rel="noopener"></a>
+        </p>
+      </aside>
+    </main>
+
+  </body>
+</html>
