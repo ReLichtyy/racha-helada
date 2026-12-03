@@ -12,18 +12,51 @@ Minijuego *alto o bajo* 100 % on-chain en **Stellar Testnet** (contrato Soroban 
 
 ---
 
+## Cómo conectarte
+
+Hay dos formas de jugar. Las dos son **on-chain en Testnet** y usan el mismo contrato y las mismas reglas.
+
+### Opción A · Rápida, sin instalar nada (modo invitado)
+
+1. Abre **https://relichtyy.github.io/racha-helada/**.
+2. Activa el switch **«Jugar sin wallet»** (arriba a la derecha).
+3. Espera unos segundos: la página crea una cuenta de Testnet en tu navegador y la fondea con **Friendbot**. Verás `Invitado · GXXX…` junto al switch.
+4. Pulsa **Empezar partida** y juega. No hay ventanas de firma: la cuenta invitada firma sola.
+
+Notas:
+- La clave de la cuenta invitada se guarda en el `localStorage` de tu navegador para que conserves tus puntos al volver. Es una cuenta **solo de Testnet**, sin valor real. Si borras los datos del sitio o usas modo privado, se crea una nueva.
+- Si apagas el switch vuelves al modo con Freighter.
+
+### Opción B · Con tu wallet Freighter
+
+1. Instala la extensión **[Freighter](https://freighter.app)** (Chrome, Brave, Edge o Firefox) y crea o importa una cuenta. Guarda tu frase de recuperación.
+2. En Freighter abre **⚙ Ajustes → Red** y elige **Testnet**.
+3. Fondea la cuenta: en Freighter pulsa **Fund with Friendbot**, o abre `https://friendbot.stellar.org/?addr=TU_DIRECCION_G`. Recibes 10 000 XLM de prueba para pagar las comisiones.
+4. Abre el juego y pulsa **Conectar Freighter**. Acepta el permiso para el sitio.
+5. Arriba a la derecha aparece tu dirección (`GABC…WXYZ`). Ya puedes **Empezar partida**.
+6. Cada jugada abre una ventana de Freighter: revisa y pulsa **Firmar**. La transacción tarda ~5 s (un ledger).
+
+Problemas comunes:
+
+| Mensaje | Solución |
+|---|---|
+| «No encontramos Freighter» | Instala la extensión y recarga, o usa «Jugar sin wallet». |
+| «Tu Freighter no está en Testnet» | Ajustes → Red → Testnet. |
+| `Account not found` / la transacción falla al enviar | La cuenta no tiene fondos en Testnet: usa Friendbot (paso 3). |
+| «Firma cancelada en la wallet» | Rechazaste la firma; vuelve a pulsar la jugada. |
+| «No hay partida… tu racha se derritió» | Pasó ~1 hora sin jugar y la red borró la partida. Empieza otra. |
+
 ## Cómo se juega
 
-1. Instala [Freighter](https://freighter.app), crea una cuenta, cámbiala a **Testnet** y fondéala con Friendbot (Freighter tiene el botón *Fund with Friendbot*).
-2. Abre el juego y pulsa **Conectar Freighter**.
-3. **Empezar partida**: el contrato reparte una carta al azar (A = 1 … K = 13).
-4. Apuesta **▲ Más alta** o **▼ Más baja**. Debajo de cada botón ves la probabilidad real de acertar.
+1. Conéctate (ver arriba): con Freighter o con el switch «Jugar sin wallet».
+2. **Empezar partida**: el contrato reparte una carta al azar (A = 1 … K = 13).
+3. Apuesta **▲ Más alta** o **▼ Más baja**. Debajo de cada botón ves la probabilidad real de acertar.
    - **Acierto** → tu racha sube 1 y la nueva carta queda en la mesa.
    - **Empate** (sale la misma carta) → no ganas ni pierdes.
    - **Fallo** → la racha se rompe y la partida se borra.
-5. **Plántate** cuando quieras: tu racha *n* se convierte en **1 + 2 + … + n puntos** permanentes (racha 3 = 6 pts, racha 5 = 15 pts, racha 10 = 55 pts). Cuanto más arriesgas, mucho más ganas… o lo pierdes todo.
-6. **El hielo**: tu partida vive en almacenamiento *temporal*. Si pasa ~1 hora sin que juegues, la red la borra sola y tu racha **se derrite**. El medidor azul te muestra en vivo cuántos ledgers le quedan, leído directamente del TTL de la entrada en la red.
-7. La mejor racha plantada entra al **récord global**.
+4. **Plántate** cuando quieras: tu racha *n* se convierte en **1 + 2 + … + n puntos** permanentes (racha 3 = 6 pts, racha 5 = 15 pts, racha 10 = 55 pts). Cuanto más arriesgas, mucho más ganas… o lo pierdes todo.
+5. **El hielo**: tu partida vive en almacenamiento *temporal*. Si pasa ~1 hora sin que juegues, la red la borra sola y tu racha **se derrite**. El medidor azul te muestra en vivo cuántos ledgers le quedan, leído directamente del TTL de la entrada en la red.
+6. La mejor racha plantada entra al **récord global**.
 
 Todo lo decide el contrato: la carta se genera con el PRNG de Soroban dentro de la transacción, y las reglas (comparación, racha, puntos, récord) viven on-chain. El frontend solo muestra lo que el contrato devuelve.
 
@@ -77,6 +110,7 @@ contracts/racha-helada/   contrato Soroban (lib.rs + test.rs)
 frontend/                 Vite + @stellar/stellar-sdk + @stellar/freighter-api
   src/stellar.js          lecturas, invocaciones firmadas y lectura de TTL
   src/wallet.js           Freighter (conexión, red, firma)
+  src/invitado.js         modo invitado: cuenta de Testnet local + Friendbot
   src/hielo.js            medidor de hielo (TTL en vivo)
   src/main.js             lógica de la interfaz
   scripts/partida-bot.mjs bot que juega en Testnet con el mismo cliente
