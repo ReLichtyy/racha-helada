@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "bot": "node scripts/partida-bot.mjs"
   },
   "dependencies": {
     "@stellar/freighter-api": "6.0.1",
