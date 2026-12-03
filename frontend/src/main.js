@@ -3,10 +3,12 @@ import { CONTRACT_ID, EXPLORER } from "./config.js";
 import { args, invocar, leer, mensajeError } from "./stellar.js";
 import { conectar, firmador, reconectar } from "./wallet.js";
 import { crearHielo } from "./hielo.js";
+import { cuentaInvitado } from "./invitado.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
   conectar: $("btn-conectar"),
+  invitado: $("switch-invitado"),
   direccion: $("direccion"),
   empezar: $("btn-empezar"),
   alta: $("btn-alta"),
@@ -25,6 +27,7 @@ const ui = {
 
 const estado = {
   jugador: null,
+  firmar: null, // función que firma XDR (Freighter o cuenta invitada)
   partida: null, // { carta, racha, inicio } o null
   ocupado: false,
 };
@@ -106,7 +109,8 @@ function bloquear(si) {
   ui.alta.disabled = si || estado.partida?.carta === 13;
   ui.baja.disabled = si || estado.partida?.carta === 1;
   ui.plantarse.disabled = si || !(estado.partida?.racha > 0);
-  ui.conectar.disabled = si;
+  ui.conectar.disabled = si || ui.invitado.checked;
+  ui.invitado.disabled = si;
 }
 
 function anotar(jugada) {
@@ -162,9 +166,9 @@ async function accion(metodo, texto, ...extra) {
     return undefined;
   }
   bloquear(true);
-  mensaje(`${texto} — firma en Freighter…`);
+  mensaje(ui.invitado.checked ? `${texto}…` : `${texto} — firma en Freighter…`);
   try {
-    const firmar = firmador(estado.jugador);
+    const firmar = estado.firmar;
     const envoltorio = async (x) => {
       const firmada = await firmar(x);
       mensaje("Esperando a la red de Stellar…");
@@ -193,6 +197,7 @@ async function empezar() {
   pintarMesa();
   hielo.iniciar(estado.jugador);
   mensaje("¿La siguiente será más alta o más baja?");
+  refrescarStats();
   refrescarGlobal();
 }
 
@@ -244,12 +249,17 @@ async function refrescarStats() {
   }
 }
 
-async function alConectar(direccion) {
+async function alConectar(direccion, firmar = firmador(direccion), invitado = false) {
+  hielo.parar();
   estado.jugador = direccion;
+  estado.firmar = firmar;
+  estado.partida = null;
+  ui.historial.replaceChildren();
+  ui.direccion.classList.toggle("invitado", invitado);
   ui.direccion.textContent = corta(direccion);
   ui.direccion.title = direccion;
   ui.direccion.hidden = false;
-  ui.conectar.textContent = "Cambiar cuenta";
+  ui.conectar.textContent = invitado ? "Conectar Freighter" : "Cambiar cuenta";
   await refrescarJugador();
   refrescarGlobal();
 }
@@ -259,6 +269,38 @@ ui.conectar.addEventListener("click", async () => {
     await alConectar(await conectar());
   } catch (e) {
     mensaje(mensajeError(e), "fallo");
+  }
+});
+function desconectar() {
+  hielo.parar();
+  Object.assign(estado, { jugador: null, firmar: null, partida: null });
+  ui.direccion.hidden = true;
+  ui.conectar.textContent = "Conectar Freighter";
+  ui.historial.replaceChildren();
+  pintarCarta(null, false);
+  ["s-puntos", "s-mejor", "s-partidas", "s-plantadas"].forEach((id) => ($(id).textContent = "—"));
+  pintarMesa();
+}
+
+ui.invitado.addEventListener("change", async () => {
+  if (!ui.invitado.checked) {
+    desconectar();
+    mensaje("Modo invitado apagado. Conecta Freighter para jugar con tu cuenta.");
+    const d = await reconectar().catch(() => null);
+    if (d) await alConectar(d);
+    return;
+  }
+  bloquear(true);
+  try {
+    const cuenta = await cuentaInvitado((t) => mensaje(t));
+    bloquear(false);
+    await alConectar(cuenta.direccion, cuenta.firmar, true);
+    if (!estado.partida) mensaje("Modo invitado listo: juegas con una cuenta de Testnet creada para ti.");
+  } catch (e) {
+    ui.invitado.checked = false;
+    mensaje(mensajeError(e), "fallo");
+  } finally {
+    bloquear(false);
   }
 });
 ui.empezar.addEventListener("click", empezar);

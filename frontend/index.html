@@ -20,6 +20,11 @@
         </div>
       </div>
       <div class="wallet">
+        <label class="switch" title="Juega con una cuenta de Testnet creada en tu navegador, sin instalar nada">
+          <input type="checkbox" id="switch-invitado" role="switch" />
+          <span class="riel" aria-hidden="true"></span>
+          <span>Jugar sin wallet</span>
+        </label>
         <span id="direccion" class="direccion" hidden></span>
         <button id="btn-conectar" class="btn btn-claro">Conectar Freighter</button>
       </div>
@@ -56,7 +61,7 @@
           <div class="hielo-barra"><div id="hielo-relleno" class="hielo-relleno"></div></div>
         </div>
 
-        <p id="mensaje" class="mensaje" role="status">Conecta tu wallet para empezar.</p>
+        <p id="mensaje" class="mensaje" role="status">Conecta Freighter o activa «Jugar sin wallet» para empezar.</p>
 
         <div class="acciones" id="acciones-juego" hidden>
           <button id="btn-alta" class="btn btn-apuesta">

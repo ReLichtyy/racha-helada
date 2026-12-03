@@ -28,7 +28,7 @@ async function revisarRed() {
 /** Pide acceso y devuelve la dirección G… del jugador. */
 export async function conectar() {
   if (!(await hayFreighter())) {
-    throw new Error("No encontramos Freighter. Instálala desde freighter.app y recarga.");
+    throw new Error("No encontramos Freighter. Instálala desde freighter.app o activa «Jugar sin wallet».");
   }
   const r = await requestAccess();
   if (r.error) throw new Error(r.error.message ?? String(r.error));

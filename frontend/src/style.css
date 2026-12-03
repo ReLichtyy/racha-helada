@@ -75,7 +75,26 @@ a { color: var(--hielo-osc); }
   animation: girar 18s linear infinite;
 }
 @keyframes girar { to { transform: rotate(360deg); } }
-.wallet { display: flex; align-items: center; gap: 10px; }
+.wallet { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.switch {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  font-size: 0.9rem; font-weight: 600; user-select: none;
+}
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch .riel {
+  width: 42px; height: 24px; border-radius: 999px; position: relative;
+  background: var(--linea); transition: background 0.2s;
+}
+.switch .riel::after {
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.2s;
+}
+.switch input:checked + .riel { background: var(--hielo-osc); }
+.switch input:checked + .riel::after { transform: translateX(18px); }
+.switch input:focus-visible + .riel { outline: 3px solid var(--hielo); outline-offset: 2px; }
+.switch input:disabled + .riel { opacity: 0.5; }
+.direccion.invitado::before { content: "Invitado · "; color: var(--tinta-suave); }
 .direccion {
   font-family: "JetBrains Mono", monospace; font-size: 0.85rem;
   padding: 8px 12px; border-radius: 999px;
